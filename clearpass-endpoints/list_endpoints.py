@@ -77,9 +77,6 @@ def get_endpoints(host, token):
     pages = 0
 
     while True:
-        if pages >= MAX_PAGES:
-            fail("Stopped after " + str(MAX_PAGES) + " pages; the server may be ignoring offset")
-
         params = {"offset": offset, "limit": LIMIT}
         response = send("GET", host, url, headers=headers, params=params)
         if response.status_code != 200:
@@ -93,6 +90,11 @@ def get_endpoints(host, token):
                 items = embedded.get("items")
         if not isinstance(items, list):
             fail("Endpoint reply had no _embedded.items")
+
+        # One extra request after MAX_PAGES full pages is allowed: an empty
+        # page means exactly MAX_PAGES * LIMIT endpoints, which is fine.
+        if pages >= MAX_PAGES and len(items) > 0:
+            fail("Stopped after " + str(MAX_PAGES) + " pages; the server may be ignoring offset")
 
         endpoints.extend(items)
         pages = pages + 1
@@ -113,6 +115,22 @@ def field(endpoint, name):
     return str(value)
 
 
+def clean_host(value):
+    """Accept "clearpass.example.ca", "https://clearpass.example.ca/" and the like.
+
+    The script always uses https, so a given scheme is dropped, never used.
+    """
+    host = value.strip()
+    if host.lower().startswith("https://"):
+        host = host[len("https://"):]
+    elif host.lower().startswith("http://"):
+        host = host[len("http://"):]
+    host = host.rstrip("/")
+    if host == "" or "/" in host or " " in host:
+        fail("CLEARPASS_HOST must be a host name, for example clearpass.example.ca")
+    return host
+
+
 def main():
     values = {}
     index = 0
@@ -124,7 +142,7 @@ def main():
         values[name] = value
         index = index + 1
 
-    host = values["CLEARPASS_HOST"]
+    host = clean_host(values["CLEARPASS_HOST"])
     token = get_token(host, values["CLEARPASS_CLIENT_ID"], values["CLEARPASS_CLIENT_SECRET"])
     endpoints = get_endpoints(host, token)
 
