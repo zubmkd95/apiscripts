@@ -25,6 +25,25 @@ A Python script, list_endpoints.py, that logs into ClearPass and prints every en
 - Login fails (not 200): print "Login failed" and the status code, exit 1.
 - Endpoint request fails: print the status code, exit 1.
 - Every request has a 10 second timeout.
+- Page cap: stop after 1000 pages (100,000 endpoints). If the cap is hit,
+  print an error and exit 1.
+- Login reply is 200 but has no access_token, or is not JSON: print a clear
+  message and exit 1.
+- Endpoint reply is 200 but has no _embedded.items, or is not JSON: print a
+  clear message and exit 1. Never treat this as an empty page.
+- An endpoint missing mac_address or status: print "unknown" for that field,
+  keep going, and count it as usual.
+- Error messages never include the response body.
+- Network failures (timeout, connection refused, DNS failure): print one
+  short line naming the host and the problem, exit 1. No traceback.
+- TLS certificate failure: print one short line, plus the hint
+  "Point REQUESTS_CA_BUNDLE at your CA cert. Do not disable verification."
+  Exit 1.
+
+## Known limitations
+- If endpoints are added or removed while the script is paging, some may be
+  skipped or listed twice, and the total may be off. The output is a
+  best-effort snapshot.
 
 ## Safety
 - Read only. The script never creates, changes or deletes anything.
