@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
-# ^ The "shebang" line. On Linux/macOS it tells the system to run this file
-#   with Python. On Windows it is ignored, so you can leave it alone.
+# ^ The "shebang" line. It tells Linux "run this file with python3".
+#   Thanks to it, after making the file executable once with
+#       chmod +x proc_stats.py
+#   you can start it with  ./proc_stats.py  instead of  python3 proc_stats.py
 
 # A string at the very top of a file is a "docstring": built-in documentation.
 # Python ignores it when running, but tools (and people) can read it.
-"""Collect CPU and memory usage for running processes.
+"""Collect CPU and memory usage for running processes (Linux / Ubuntu).
 
-Requires: pip install psutil
+cp /mnt/c/Users/zubmk/apiscripts/win_cpu_mem.py ~/  # copy this file to your Linux home folder
+chmod +x ~/win_cpu_mem.py   # add execute permission to the file
+~/win_cpu_mem.py
+
+
+
+
+
+Requires psutil. On Ubuntu install it with apt:
+    sudo apt install python3-psutil
+(Plain "pip install psutil" is blocked on Ubuntu 23.04+ outside a virtual
+environment, so apt is the simplest route.)
 
 Examples:
-    python proc_stats.py                      # one snapshot, top 20 by CPU
-    python proc_stats.py --sort mem --top 10  # top 10 by memory
-    python proc_stats.py --interval 5 --count 12 --csv stats.csv   # sample every 5s for 1 min
-    python proc_stats.py --name chrome        # only processes whose name contains "chrome"
+    python3 proc_stats.py                      # one snapshot, top 20 by CPU
+    python3 proc_stats.py --sort mem --top 10  # top 10 by memory
+    python3 proc_stats.py --interval 5 --count 12 --csv stats.csv   # sample every 5s for 1 min
+    python3 proc_stats.py --name chrome        # only processes whose name contains "chrome"
+    sudo python3 proc_stats.py                 # include details of other users' processes
 """
 
 # ---------------------------------------------------------------------------
@@ -58,8 +72,10 @@ def collect(sample_secs=1.0, name_filter=None):
     # process_iter() hands us each running process one at a time.
     # The list of names asks psutil to fetch those details up front; they
     # end up in the dictionary p.info (e.g. p.info["name"]).
+    # On Linux psutil reads all of this from the /proc folder, where the
+    # kernel publishes one sub-folder per process (e.g. /proc/1234/).
     for p in psutil.process_iter(["pid", "name", "username"]):
-        if p.pid == 0:  # skip "System Idle Process" (its CPU% is just idle time)
+        if p.pid == 0:  # PID 0 is the kernel's idle task, not a real process
             continue    # "continue" jumps straight to the next process
 
         # If the user asked for --name, skip processes whose name doesn't match.
@@ -70,7 +86,8 @@ def collect(sample_secs=1.0, name_filter=None):
 
         # try/except: "attempt this, and if one of these errors happens, don't
         # crash, do the except part instead". Processes can exit while we look
-        # at them (NoSuchProcess) or be off-limits to us (AccessDenied).
+        # at them (NoSuchProcess) or be off-limits to us (AccessDenied; run
+        # with sudo to see everything).
         try:
             p.cpu_percent(None)  # the "before" reading; its return value is meaningless
             procs.append(p)
@@ -85,7 +102,9 @@ def collect(sample_secs=1.0, name_filter=None):
     ts = datetime.now().isoformat(timespec="seconds")
 
     # psutil reports CPU per core (one fully busy core = 100%, so 8 cores can
-    # add up to 800%). Dividing by the core count makes 100% = whole machine.
+    # add up to 800%) — the same way the Linux "top" command shows it.
+    # Dividing by the core count makes 100% = the whole machine is busy.
+    # (Delete "/ ncpu" below if you'd rather match the numbers in top.)
     ncpu = psutil.cpu_count() or 1  # "or 1" avoids dividing by zero if unknown
 
     rows = []
@@ -107,15 +126,21 @@ def collect(sample_secs=1.0, name_filter=None):
                     "cpu_percent": round(p.cpu_percent(None) / ncpu, 2),
                     # share of total RAM this process uses
                     "mem_percent": round(p.memory_percent(), 2),
-                    # RSS = physical RAM in use. Bytes / 1024**2 = megabytes.
+                    # RSS = physical RAM in use (the "RES" column in top).
+                    # Bytes / 1024**2 = megabytes.
                     # (** means "to the power of": 1024**2 = 1,048,576)
+                    # Kernel threads like "kworker" show 0 here: they have
+                    # no memory of their own.
                     "rss_mb": round(mem.rss / 1024 ** 2, 1),
-                    # VMS = virtual memory reserved (usually bigger than RSS)
+                    # VMS = virtual memory reserved ("VIRT" in top), usually
+                    # much bigger than RSS
                     "vms_mb": round(mem.vms / 1024 ** 2, 1),
                     "threads": p.num_threads(),   # how many threads it runs
                 })
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            pass  # process ended or is protected; leave it out
+            # Process ended, is protected, or is a "zombie" (a finished Linux
+            # process whose parent hasn't collected it yet); leave it out.
+            pass
 
     return rows  # hand the finished list back to whoever called collect()
 
@@ -144,7 +169,7 @@ def print_table(rows, top):
 def main():
     # --- Read the command-line options --------------------------------------
     # Each add_argument() defines one option. argparse also builds a --help
-    # message from the help= text for free: try  python proc_stats.py --help
+    # message from the help= text for free: try  python3 proc_stats.py --help
     ap = argparse.ArgumentParser(description="Collect CPU and memory usage per process.")
     ap.add_argument("--interval", type=float, default=1.0, help="seconds per sample (default 1)")
     ap.add_argument("--count", type=int, default=1, help="number of samples, 0 = run forever (default 1)")
@@ -167,7 +192,8 @@ def main():
         # running the script again keeps adding rows under the same header.
         new_file = not os.path.exists(args.csv) or os.path.getsize(args.csv) == 0
         # "a" = append mode: add to the end instead of wiping the file.
-        # newline="" is what the csv module needs to avoid blank lines on Windows.
+        # newline="" lets the csv module control line endings itself
+        # (the documented way to open files for csv).
         fh = open(args.csv, "a", newline="", encoding="utf-8")
         # DictWriter turns each of our row dicts into one line of the CSV.
         writer = csv.DictWriter(fh, fieldnames=FIELDS)
@@ -188,6 +214,8 @@ def main():
             rows = sorted(collect(args.interval, args.name), key=lambda r: r[key], reverse=True)
 
             # Whole-system memory figures for the summary line.
+            # On Linux, "used" leaves out disk cache, so it matches the
+            # "used" column of the  free -h  command rather than looking full.
             vm = psutil.virtual_memory()
 
             # Summary line: time, overall CPU, overall RAM, number of processes.
@@ -215,20 +243,20 @@ def main():
 # ---------------------------------------------------------------------------
 # ENTRY POINT
 # __name__ is "__main__" only when you run this file directly
-# (python proc_stats.py). If another script imports this file to reuse
+# (python3 proc_stats.py). If another script imports this file to reuse
 # collect(), main() does NOT run automatically. A common Python idiom.
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
     sys.exit(main())
 
 
-#python proc_stats.py
-#python proc_stats.py --sort mem --top 10
+#python3 proc_stats.py
+#python3 proc_stats.py --sort mem --top 10
 
-#python proc_stats.py --interval 5 --count 12 --csv stats.csv
+#python3 proc_stats.py --interval 5 --count 12 --csv stats.csv
 #Takes a sample every 5 seconds for one minute and adds every row to stats.csv.
 
-#python proc_stats.py --name chrome --count 0
+#python3 proc_stats.py --name chrome --count 0
 #Watches only processes with "chrome" in the name until you press Ctrl+C.
 
 
