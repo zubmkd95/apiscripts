@@ -24,6 +24,7 @@ import re
 from unittest import mock
 
 import pytest
+import requests
 
 API_BASE = "https://central.example.com"
 CLIENT_ID = "test-client-id"
@@ -389,3 +390,43 @@ def test_api_base_without_https_exits_1_before_any_request(monkeypatch, capsys, 
     assert "https://" in output.out + output.err
     assert post.call_count == 0
     assert get.call_count == 0
+
+
+# Errors: network failures print one short line, exit 1, no traceback
+NETWORK_ERRORS = [
+    requests.exceptions.Timeout("timed out " + TOKEN),
+    requests.exceptions.ConnectionError("refused " + TOKEN),
+    requests.exceptions.SSLError("certificate verify failed " + TOKEN),
+]
+
+
+def assert_one_short_line(capsys):
+    output = capsys.readouterr()
+    text = output.out + output.err
+    lines = text.strip().splitlines()
+    assert len(lines) == 1
+    assert "Traceback" not in text
+    assert TOKEN not in text
+    assert CLIENT_SECRET not in text
+
+
+@pytest.mark.parametrize("error", NETWORK_ERRORS)
+def test_network_failure_on_login_prints_one_line_and_exits_1(capsys, error):
+    la = load_module()
+    with mock.patch("requests.post", side_effect=error):
+        with pytest.raises(SystemExit) as exit_info:
+            la.get_token(CLIENT_ID, CLIENT_SECRET)
+
+    assert exit_info.value.code == 1
+    assert_one_short_line(capsys)
+
+
+@pytest.mark.parametrize("error", NETWORK_ERRORS)
+def test_network_failure_on_ap_request_prints_one_line_and_exits_1(capsys, error):
+    la = load_module()
+    with mock.patch("requests.get", side_effect=error):
+        with pytest.raises(SystemExit) as exit_info:
+            la.get_aps(API_BASE, TOKEN)
+
+    assert exit_info.value.code == 1
+    assert_one_short_line(capsys)

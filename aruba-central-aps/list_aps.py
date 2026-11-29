@@ -29,16 +29,30 @@ def fail(message):
     sys.exit(1)
 
 
+def send(method, url, **kwargs):
+    # Send one request. Network problems print one short line and exit 1,
+    # instead of a long traceback. The error text is not printed, so nothing
+    # from the request can leak.
+    try:
+        return method(url, timeout=TIMEOUT, **kwargs)
+    except requests.exceptions.SSLError:
+        fail("TLS certificate check failed for " + url)
+    except requests.exceptions.Timeout:
+        fail("Request timed out after " + str(TIMEOUT) + " seconds: " + url)
+    except requests.exceptions.RequestException:
+        fail("Could not connect to " + url)
+
+
 def get_token(client_id, client_secret):
     # Trade the client ID and secret for a short-lived access token.
-    response = requests.post(
+    response = send(
+        requests.post,
         TOKEN_URL,
         data={
             "grant_type": "client_credentials",
             "client_id": client_id,
             "client_secret": client_secret,
         },
-        timeout=TIMEOUT,
     )
     if response.status_code != 200:
         fail("Login failed (status " + str(response.status_code) + ")")
@@ -56,7 +70,7 @@ def get_aps(api_base, token):
         params = {"limit": PAGE_LIMIT}
         if next_value:
             params["next"] = next_value
-        response = requests.get(url, headers=headers, params=params, timeout=TIMEOUT)
+        response = send(requests.get, url, headers=headers, params=params)
         if response.status_code != 200:
             fail("AP request failed (status " + str(response.status_code) + ")")
         data = response.json()
