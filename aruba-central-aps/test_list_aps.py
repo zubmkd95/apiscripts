@@ -70,7 +70,8 @@ def set_all_env(monkeypatch):
 def run_main(monkeypatch, tmp_path, items):
     """Run main() in an empty folder with one page of fake APs.
 
-    Returns (screen output lines, CSV rows as dicts, CSV file name).
+    Returns (CSV rows as dicts, CSV file name). Read the screen output
+    with capsys.
     """
     la = load_module()
     set_all_env(monkeypatch)
