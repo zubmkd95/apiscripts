@@ -70,6 +70,20 @@ No command-line options.
 - The file name goes down to the minute. Two runs in the same minute write
   the same file, and the second overwrites the first.
 
+## Review findings left as they are (owner's decision)
+- Online check is an exact match on "Online". Reason: will check the real
+  status value against live data.
+- Odd uptime values (numbers sent as text, decimals, negative, NaN) are not
+  handled specially. Reason: trust Central to send good uptime values.
+- A failed CSV write can leave a half-written file. Reason: the script can
+  simply be rerun.
+- The 10 second timeout is per wait, not for the whole request. Reason:
+  fine at this size.
+- Network error messages show the full address, so a password inside
+  CENTRAL_API_BASE would be printed. Reason: fine at this size.
+- Style notes (non-range for loops, main() doing several jobs, repeated
+  test setup, small naming notes). Reason: fine at this size.
+
 ## Safety
 - Read only on Aruba Central. The script never creates, changes or deletes
   anything there.
