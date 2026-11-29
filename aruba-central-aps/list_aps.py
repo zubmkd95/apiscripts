@@ -106,6 +106,15 @@ def uptime_seconds(ap):
     return int(value)
 
 
+def text_or_blank(ap, key):
+    # A missing, null or empty value shows as "blank", so one odd AP can't
+    # stop the whole run.
+    value = ap.get(key)
+    if value is None or str(value).strip() == "":
+        return "blank"
+    return str(value)
+
+
 def format_uptime(seconds):
     # Under a minute: "45s". Otherwise "Xd Yh Zm", rounded to the nearest
     # minute, with 30 seconds or more rounding up.
@@ -151,9 +160,9 @@ def main():
         ap = online[count]
         seconds = uptime_seconds(ap)
         rows.append({
-            "name": ap.get("name", ""),
-            "serial": ap.get("serial", ""),
-            "status": ap.get("status", ""),
+            "name": text_or_blank(ap, "name"),
+            "serial": text_or_blank(ap, "serial"),
+            "status": text_or_blank(ap, "status"),
             "uptime_seconds": seconds,
             "uptime": format_uptime(seconds),
         })

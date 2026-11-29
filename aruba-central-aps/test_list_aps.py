@@ -487,3 +487,27 @@ def test_ap_reply_with_empty_items_list_is_fine():
     la = load_module()
     with mock.patch("requests.get", return_value=ap_page([])):
         assert la.get_aps(API_BASE, TOKEN) == []
+
+
+# Errors: missing, null or empty name/serial show "blank" and the run keeps going
+def test_blank_name_and_serial_show_blank_on_screen_and_in_csv(
+        monkeypatch, tmp_path, capsys):
+    items = [
+        {"name": None, "serial": "", "status": "Online", "uptime": 100},
+        {"serial": None, "status": "Online", "uptime": 200},
+        {"name": "  ", "serial": "SN-ok", "status": "Online", "uptime": 300},
+        ap("good", 400),
+    ]
+    rows, _ = run_main(monkeypatch, tmp_path, items)
+    out = capsys.readouterr().out
+
+    assert [(row["name"], row["serial"]) for row in rows] == [
+        ("blank", "blank"),
+        ("blank", "blank"),
+        ("blank", "SN-ok"),
+        ("good", "SN-good"),
+    ]
+    ap_lines = [line for line in out.splitlines() if "Online" in line]
+    assert len(ap_lines) == 4
+    assert ap_lines[0].split()[:2] == ["blank", "blank"]
+    assert ap_lines[2].split()[:2] == ["blank", "SN-ok"]
