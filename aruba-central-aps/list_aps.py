@@ -70,8 +70,8 @@ def get_token(client_id, client_secret):
     if response.status_code != 200:
         fail("Login failed (status " + str(response.status_code) + ")")
     token = read_json(response, "Login").get("access_token")
-    if not token:
-        fail("Login reply had no access_token")
+    if not isinstance(token, str) or token.strip() == "":
+        fail("Login reply had no usable access_token")
     return token
 
 

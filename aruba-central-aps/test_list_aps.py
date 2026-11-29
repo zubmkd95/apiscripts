@@ -558,3 +558,15 @@ def test_ap_reply_with_bad_item_exits_1(capsys, items):
 
     assert exit_info.value.code == 1
     assert_clean_error(capsys)
+
+
+# Errors: access_token that is not text
+@pytest.mark.parametrize("token", [123, True, ["secret-body-text"], {"t": "x"}, "   "])
+def test_login_token_that_is_not_text_exits_1(capsys, token):
+    la = load_module()
+    with mock.patch("requests.post", return_value=fake_response(200, {"access_token": token})):
+        with pytest.raises(SystemExit) as exit_info:
+            la.get_token(CLIENT_ID, CLIENT_SECRET)
+
+    assert exit_info.value.code == 1
+    assert_clean_error(capsys)

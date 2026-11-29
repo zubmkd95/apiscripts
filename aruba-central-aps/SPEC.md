@@ -56,8 +56,8 @@ No command-line options.
 - Network failures (timeout, connection refused, DNS failure, TLS
   certificate failure): print one short line naming the problem, exit 1.
   No traceback.
-- Login reply is 200 but is not JSON or has no access_token: print a
-  message, exit 1.
+- Login reply is 200 but is not JSON, has no access_token, or the
+  access_token is not text: print a message, exit 1.
 - AP reply is 200 but is not JSON, or items is missing or not a list, or
   an item in it is not an AP record: print a message, exit 1. Never treat
   this as an empty page.
