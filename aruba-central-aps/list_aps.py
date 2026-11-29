@@ -43,6 +43,18 @@ def send(method, url, **kwargs):
         fail("Could not connect to " + url)
 
 
+def read_json(response, what):
+    # Turn the reply into a dictionary. Anything else is an error. The reply
+    # text is never printed.
+    try:
+        data = response.json()
+    except ValueError:
+        fail(what + " reply was not JSON")
+    if not isinstance(data, dict):
+        fail(what + " reply was not in the expected format")
+    return data
+
+
 def get_token(client_id, client_secret):
     # Trade the client ID and secret for a short-lived access token.
     response = send(
@@ -56,7 +68,10 @@ def get_token(client_id, client_secret):
     )
     if response.status_code != 200:
         fail("Login failed (status " + str(response.status_code) + ")")
-    return response.json()["access_token"]
+    token = read_json(response, "Login").get("access_token")
+    if not token:
+        fail("Login reply had no access_token")
+    return token
 
 
 def get_aps(api_base, token):
@@ -73,8 +88,11 @@ def get_aps(api_base, token):
         response = send(requests.get, url, headers=headers, params=params)
         if response.status_code != 200:
             fail("AP request failed (status " + str(response.status_code) + ")")
-        data = response.json()
-        aps.extend(data.get("items", []))
+        data = read_json(response, "AP")
+        items = data.get("items")
+        if not isinstance(items, list):
+            fail("AP reply had no items list")
+        aps.extend(items)
         next_value = data.get("next")
         more = bool(next_value)
     return aps

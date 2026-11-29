@@ -430,3 +430,60 @@ def test_network_failure_on_ap_request_prints_one_line_and_exits_1(capsys, error
 
     assert exit_info.value.code == 1
     assert_one_short_line(capsys)
+
+
+# Errors: 200 replies that are not what we expect
+def not_json_response():
+    response = fake_response(200, None)
+    response.json.side_effect = ValueError("Expecting value")
+    response.text = "<html>secret-body-text</html>"
+    return response
+
+
+def assert_clean_error(capsys):
+    output = capsys.readouterr()
+    text = output.out + output.err
+    assert text.strip() != ""
+    assert "Traceback" not in text
+    assert "secret-body-text" not in text
+    assert TOKEN not in text
+
+
+@pytest.mark.parametrize("reply", [
+    "not json",
+    {"token_type": "Bearer", "note": "secret-body-text"},
+    ["secret-body-text"],
+])
+def test_login_200_but_bad_reply_exits_1(capsys, reply):
+    la = load_module()
+    response = not_json_response() if reply == "not json" else fake_response(200, reply)
+    with mock.patch("requests.post", return_value=response):
+        with pytest.raises(SystemExit) as exit_info:
+            la.get_token(CLIENT_ID, CLIENT_SECRET)
+
+    assert exit_info.value.code == 1
+    assert_clean_error(capsys)
+
+
+@pytest.mark.parametrize("reply", [
+    "not json",
+    {"note": "secret-body-text"},
+    {"items": None},
+    {"items": "secret-body-text"},
+    ["secret-body-text"],
+])
+def test_ap_reply_200_but_bad_reply_exits_1(capsys, reply):
+    la = load_module()
+    response = not_json_response() if reply == "not json" else fake_response(200, reply)
+    with mock.patch("requests.get", return_value=response):
+        with pytest.raises(SystemExit) as exit_info:
+            la.get_aps(API_BASE, TOKEN)
+
+    assert exit_info.value.code == 1
+    assert_clean_error(capsys)
+
+
+def test_ap_reply_with_empty_items_list_is_fine():
+    la = load_module()
+    with mock.patch("requests.get", return_value=ap_page([])):
+        assert la.get_aps(API_BASE, TOKEN) == []
