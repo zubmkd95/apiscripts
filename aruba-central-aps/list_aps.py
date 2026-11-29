@@ -102,6 +102,9 @@ def main():
     api_base = read_env("CENTRAL_API_BASE")
     client_id = read_env("CENTRAL_CLIENT_ID")
     client_secret = read_env("CENTRAL_CLIENT_SECRET")
+    # Refuse plain http://, which would send the token unencrypted.
+    if not api_base.lower().startswith("https://"):
+        fail("CENTRAL_API_BASE must start with https://")
 
     token = get_token(client_id, client_secret)
     all_aps = get_aps(api_base, token)

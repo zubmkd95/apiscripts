@@ -370,3 +370,22 @@ def test_secret_and_token_never_printed(monkeypatch, tmp_path, capsys):
     text = output.out + output.err
     assert CLIENT_SECRET not in text
     assert TOKEN not in text
+
+
+# Errors: CENTRAL_API_BASE must use https://
+@pytest.mark.parametrize("base", [
+    "http://central.example.com", "central.example.com", "ftp://central.example.com",
+])
+def test_api_base_without_https_exits_1_before_any_request(monkeypatch, capsys, base):
+    la = load_module()
+    set_all_env(monkeypatch)
+    monkeypatch.setenv("CENTRAL_API_BASE", base)
+    with mock.patch("requests.post") as post, mock.patch("requests.get") as get:
+        with pytest.raises(SystemExit) as exit_info:
+            la.main()
+
+    assert exit_info.value.code == 1
+    output = capsys.readouterr()
+    assert "https://" in output.out + output.err
+    assert post.call_count == 0
+    assert get.call_count == 0
