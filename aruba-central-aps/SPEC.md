@@ -51,6 +51,19 @@ No command-line options.
 - Error messages never include the response body.
 - CSV file cannot be written (no permission, file open in Excel): print the
   path and the problem, exit 1.
+- CENTRAL_API_BASE does not start with https://: print a message, exit 1,
+  before any request is sent.
+- Network failures (timeout, connection refused, DNS failure, TLS
+  certificate failure): print one short line naming the problem, exit 1.
+  No traceback.
+- Login reply is 200 but is not JSON or has no access_token: print a
+  message, exit 1.
+- AP reply is 200 but is not JSON, or items is missing or not a list:
+  print a message, exit 1. Never treat this as an empty page.
+- Page cap: stop after 1000 pages (100,000 APs). If page 1000 still has a
+  next value, print an error and exit 1. Exactly 1000 pages is fine.
+- An AP whose name, serial or status is missing, null or empty: show
+  "blank" for that column, on screen and in the CSV, and keep going.
 
 ## Known limitations
 - The file name goes down to the minute. Two runs in the same minute write
