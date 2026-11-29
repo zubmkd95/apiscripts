@@ -1,0 +1,147 @@
+"""List online Aruba Central access points, sorted by uptime (shortest first).
+
+See SPEC.md. Set these environment variables first (PowerShell):
+    $env:CENTRAL_API_BASE = "https://us5.api.central.arubanetworks.com"
+    $env:CENTRAL_CLIENT_ID = "..."
+    $env:CENTRAL_CLIENT_SECRET = "..."
+Then run:
+    python list_aps.py
+"""
+
+import csv
+import datetime
+import os
+import sys
+
+import requests
+
+TOKEN_URL = "https://sso.common.cloud.hpe.com/as/token.oauth2"
+AP_PATH = "/network-monitoring/v1/aps"
+PAGE_LIMIT = 100
+TIMEOUT = 10
+ONLINE = "Online"
+CSV_COLUMNS = ["name", "serial", "status", "uptime_seconds", "uptime"]
+
+
+def fail(message):
+    # Print a short error and stop with exit code 1.
+    print("Error: " + message, file=sys.stderr)
+    sys.exit(1)
+
+
+def get_token(client_id, client_secret):
+    # Trade the client ID and secret for a short-lived access token.
+    response = requests.post(
+        TOKEN_URL,
+        data={
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+        },
+        timeout=TIMEOUT,
+    )
+    if response.status_code != 200:
+        fail("Login failed (status " + str(response.status_code) + ")")
+    return response.json()["access_token"]
+
+
+def get_aps(api_base, token):
+    # Ask for APs one page at a time until the reply has no "next" value.
+    headers = {"Authorization": "Bearer " + token}
+    url = api_base + AP_PATH
+    aps = []
+    next_value = None
+    more = True
+    while more:
+        params = {"limit": PAGE_LIMIT}
+        if next_value:
+            params["next"] = next_value
+        response = requests.get(url, headers=headers, params=params, timeout=TIMEOUT)
+        if response.status_code != 200:
+            fail("AP request failed (status " + str(response.status_code) + ")")
+        data = response.json()
+        aps.extend(data.get("items", []))
+        next_value = data.get("next")
+        more = bool(next_value)
+    return aps
+
+
+def uptime_seconds(ap):
+    # Missing, empty or non-number uptime counts as 0 seconds.
+    value = ap.get("uptime")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return int(value)
+
+
+def format_uptime(seconds):
+    # Under a minute: "45s". Otherwise "Xd Yh Zm", rounded to the nearest
+    # minute, with 30 seconds or more rounding up.
+    if seconds < 60:
+        return str(seconds) + "s"
+    minutes = (seconds + 30) // 60
+    days = minutes // (24 * 60)
+    minutes = minutes - days * 24 * 60
+    hours = minutes // 60
+    minutes = minutes - hours * 60
+    return str(days) + "d " + str(hours) + "h " + str(minutes) + "m"
+
+
+def csv_name(when):
+    return "aps_by_uptime_" + when.strftime("%Y-%m-%d_%H%M") + ".csv"
+
+
+def read_env(name):
+    value = os.getenv(name)
+    if not value:
+        fail("Missing environment variable " + name)
+    return value
+
+
+def main():
+    api_base = read_env("CENTRAL_API_BASE")
+    client_id = read_env("CENTRAL_CLIENT_ID")
+    client_secret = read_env("CENTRAL_CLIENT_SECRET")
+
+    token = get_token(client_id, client_secret)
+    all_aps = get_aps(api_base, token)
+
+    # Keep online APs only, then sort shortest uptime first.
+    online = [ap for ap in all_aps if ap.get("status") == ONLINE]
+    online.sort(key=uptime_seconds)
+
+    rows = []
+    count = 0
+    while count < len(online):
+        ap = online[count]
+        seconds = uptime_seconds(ap)
+        rows.append({
+            "name": ap.get("name", ""),
+            "serial": ap.get("serial", ""),
+            "status": ap.get("status", ""),
+            "uptime_seconds": seconds,
+            "uptime": format_uptime(seconds),
+        })
+        count = count + 1
+
+    count = 0
+    while count < len(rows):
+        row = rows[count]
+        print(row["name"] + "  " + row["serial"] + "  " + row["status"]
+              + "  " + row["uptime"])
+        count = count + 1
+    print("Total online APs: " + str(len(rows)))
+
+    path = os.path.join(os.getcwd(), csv_name(datetime.datetime.now()))
+    try:
+        with open(path, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=CSV_COLUMNS)
+            writer.writeheader()
+            writer.writerows(rows)
+    except OSError as error:
+        fail("Could not write " + path + ": " + str(error))
+    print("Saved CSV: " + path)
+
+
+if __name__ == "__main__":
+    main()
