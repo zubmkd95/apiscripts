@@ -546,3 +546,15 @@ def test_exactly_1000_pages_is_fine():
 
     assert get.call_count == 1000
     assert len(result) == 1000
+
+
+# Errors: an item in the AP list that is not an AP record
+@pytest.mark.parametrize("items", [["secret-body-text"], [None], [ap("ok", 100), 42]])
+def test_ap_reply_with_bad_item_exits_1(capsys, items):
+    la = load_module()
+    with mock.patch("requests.get", return_value=ap_page(items)):
+        with pytest.raises(SystemExit) as exit_info:
+            la.get_aps(API_BASE, TOKEN)
+
+    assert exit_info.value.code == 1
+    assert_clean_error(capsys)

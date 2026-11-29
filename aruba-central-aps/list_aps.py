@@ -99,6 +99,11 @@ def get_aps(api_base, token):
         items = data.get("items")
         if not isinstance(items, list):
             fail("AP reply had no items list")
+        count = 0
+        while count < len(items):
+            if not isinstance(items[count], dict):
+                fail("AP reply had an item that is not an AP record")
+            count = count + 1
         aps.extend(items)
         next_value = data.get("next")
         more = bool(next_value)

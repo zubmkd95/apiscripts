@@ -58,8 +58,9 @@ No command-line options.
   No traceback.
 - Login reply is 200 but is not JSON or has no access_token: print a
   message, exit 1.
-- AP reply is 200 but is not JSON, or items is missing or not a list:
-  print a message, exit 1. Never treat this as an empty page.
+- AP reply is 200 but is not JSON, or items is missing or not a list, or
+  an item in it is not an AP record: print a message, exit 1. Never treat
+  this as an empty page.
 - Page cap: stop after 1000 pages (100,000 APs). If page 1000 still has a
   next value, print an error and exit 1. Exactly 1000 pages is fine.
 - An AP whose name, serial or status is missing, null or empty: show
