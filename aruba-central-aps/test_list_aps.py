@@ -511,3 +511,38 @@ def test_blank_name_and_serial_show_blank_on_screen_and_in_csv(
     assert len(ap_lines) == 4
     assert ap_lines[0].split()[:2] == ["blank", "blank"]
     assert ap_lines[2].split()[:2] == ["blank", "SN-ok"]
+
+
+# Errors: page cap at 1000 pages
+def pages_with_next(total_pages):
+    """Fake replies: every page has a next value, except page total_pages."""
+    state = {"page": 0}
+
+    def reply(*args, **kwargs):
+        state["page"] = state["page"] + 1
+        number = state["page"]
+        if total_pages is not None and number >= total_pages:
+            return ap_page([ap("a" + str(number), number)])
+        return ap_page([ap("a" + str(number), number)], next_value="c" + str(number))
+    return reply
+
+
+def test_page_cap_hit_exits_1_after_1000_requests(capsys):
+    la = load_module()
+    with mock.patch("requests.get", side_effect=pages_with_next(None)) as get:
+        with pytest.raises(SystemExit) as exit_info:
+            la.get_aps(API_BASE, TOKEN)
+
+    assert exit_info.value.code == 1
+    assert get.call_count == 1000
+    output = capsys.readouterr()
+    assert "1000" in output.out + output.err
+
+
+def test_exactly_1000_pages_is_fine():
+    la = load_module()
+    with mock.patch("requests.get", side_effect=pages_with_next(1000)) as get:
+        result = la.get_aps(API_BASE, TOKEN)
+
+    assert get.call_count == 1000
+    assert len(result) == 1000

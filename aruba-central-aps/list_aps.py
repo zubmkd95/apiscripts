@@ -18,6 +18,7 @@ import requests
 TOKEN_URL = "https://sso.common.cloud.hpe.com/as/token.oauth2"
 AP_PATH = "/network-monitoring/v1/aps"
 PAGE_LIMIT = 100
+MAX_PAGES = 1000
 TIMEOUT = 10
 ONLINE = "Online"
 CSV_COLUMNS = ["name", "serial", "status", "uptime_seconds", "uptime"]
@@ -81,7 +82,13 @@ def get_aps(api_base, token):
     aps = []
     next_value = None
     more = True
+    pages = 0
     while more:
+        # Safety stop: page 1000 still said "there is more".
+        if pages == MAX_PAGES:
+            fail("Stopped after " + str(MAX_PAGES) + " pages; the AP list is "
+                 "too long or the server keeps sending a next value")
+        pages = pages + 1
         params = {"limit": PAGE_LIMIT}
         if next_value:
             params["next"] = next_value
